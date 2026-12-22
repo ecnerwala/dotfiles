@@ -344,20 +344,33 @@ vim.api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile' }, {
     if autocommit_root(args.buf) then vim.cmd.GitGutterBufferDisable() end
   end,
 })
-local autocommit_busy = false
+-- Commits run one at a time (they share the index lock); VimLeavePre drains
+-- the queue, since exiting kills running jobs and drops their callbacks (:wq)
+local autocommit_queue = {}
+local autocommit_running = false
+local function autocommit_next()
+  if autocommit_running or #autocommit_queue == 0 then return end
+  autocommit_running = true
+  local root, file = unpack(table.remove(autocommit_queue, 1))
+  local msg = '[autocommit] save ' .. vim.fs.relpath(root, file)
+  vim.system({
+    'sh', '-c', 'git add -- "$1" && git commit -q -m "$2" -- "$1"', 'sh', file, msg,
+  }, { cwd = root }, vim.schedule_wrap(function()
+    autocommit_running = false
+    autocommit_next()
+  end))
+end
 vim.api.nvim_create_autocmd('BufWritePost', {
   callback = function(args)
     local root = autocommit_root(args.buf)
-    if not root or autocommit_busy then return end
-    autocommit_busy = true
-    local file = vim.api.nvim_buf_get_name(args.buf)
-    local msg = '[autocommit] save ' .. vim.fs.relpath(root, file)
-    vim.system({ 'git', '-C', root, 'add', '--', file }, {}, function(r)
-      if r.code ~= 0 then autocommit_busy = false return end
-      vim.system({ 'git', '-C', root, 'commit', '-q', '-m', msg, '--', file }, {}, function()
-        autocommit_busy = false
-      end)
-    end)
+    if not root then return end
+    table.insert(autocommit_queue, { root, vim.api.nvim_buf_get_name(args.buf) })
+    autocommit_next()
+  end,
+})
+vim.api.nvim_create_autocmd('VimLeavePre', {
+  callback = function()
+    vim.wait(10000, function() return not autocommit_running end)
   end,
 })
 
