@@ -28,7 +28,7 @@
 	dc = dw --word-diff-regex=.
 	track = add -N
 	# commit the given paths (default: .) with the paths as the message
-	ac = "!f() { cd -- \"${GIT_PREFIX:-.}\" || return; [ $# -gt 0 ] || set -- .; git add -- \"$@\" && git commit -m \"$(realpath -m --relative-to=\"$(git rev-parse --show-toplevel)\" -- \"$@\" | paste -sd' ')\" -- \"$@\"; }; f"
+	ac = "!f() { cd \"./$GIT_PREFIX\" || return; [ $# -gt 0 ] || set -- .; git add -- \"$@\" && git commit -m \"$(realpath -sm --relative-to=\"$(git rev-parse --show-toplevel)\" -- \"$@\" | paste -sd' ')\" -- \"$@\"; }; f"
 
 	git = !git
 	g = !git
